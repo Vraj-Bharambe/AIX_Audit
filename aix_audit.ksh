@@ -210,6 +210,23 @@ printf "%s\n" "$NETSTAT" | grep -i listen | grep -qE '\.(23|21|69|512|513|514|11
     result 3.L2 FAIL High "Legacy/clear-text service port listening (telnet/ftp/tftp/r-cmds/rpc/X11/XDMCP)" \
     "$(printf "%s\n" "$NETSTAT" | grep -i listen | grep -E '\.(23|21|69|512|513|514|111|6000|177)[[:space:]]')"
 
+# NFS exports: shares reachable by any host, or root not squashed (CIS NFS)
+EXPORTS=""
+for e in /etc/exports /etc/xtab; do [ -r "$e" ] && { EXPORTS=$e; break; }; done
+if [ -n "$EXPORTS" ]; then
+    ev=$(grep -v '^[[:space:]]*#' "$EXPORTS" 2>/dev/null | grep -v '^[[:space:]]*$')
+    [ -n "$ev" ] && printf "%s\n" "$ev" > "$DETAIL/nfs_exports.txt"
+    # no access=/rw=/ro= host list means the share is offered to every host
+    wide=$(printf "%s\n" "$ev" | grep -v '^$' | grep -vE 'access=|rw=|ro=')
+    [ -n "$wide" ] && result 3.N1 FAIL High "NFS export offered to any host (no access=/rw=/ro= restriction)" "$wide"
+    rootg=$(printf "%s\n" "$ev" | grep -iE '(^|[ ,-])root=')
+    [ -n "$rootg" ] && result 3.N2 WARN High "NFS export grants remote root (root= / no_root_squash)" "$rootg"
+    [ -n "$ev" ] && [ -z "$wide" ] && [ -z "$rootg" ] && result 3.N1 INFO Med "NFS exports restricted to listed hosts (review)" "$ev"
+elif have showmount; then
+    ev=$(showmount -e 2>/dev/null | sed 1d)
+    [ -n "$ev" ] && { printf "%s\n" "$ev" > "$DETAIL/nfs_exports.txt"; result 3.N1 WARN Med "Host exports NFS shares (export flags not readable as this user; review)" "$ev"; }
+fi
+
 # --------------------------------------------------------------------------
 section "4 Kernel and network tuning (CIS 4.x)"
 if have lsattr; then
