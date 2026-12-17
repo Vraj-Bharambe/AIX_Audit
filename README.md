@@ -1,95 +1,66 @@
-# aix_audit.ksh: AIX security audit for a normal user
+# AIX_Audit — IBM AIX security assessment toolkit
 
-A single ksh script that audits an IBM AIX server against the CIS IBM AIX Benchmark
-and looks for common local misconfigurations. It runs as a **normal user** with no root
-and no sudo. It is **read-only**: it never changes a setting, never prompts for a password,
-and only reads files and runs listing commands (`lssrc`, `no -a`, `lsattr`, `lsuser`,
-`lppchk -v`, `instfix -i`, `netstat -an`, `find`).
+Two complementary `ksh` scripts for assessing the security of an IBM AIX host
+during an **authorised** audit or penetration-test engagement. Both run *on*
+the AIX server as an ordinary user, are written for ksh88 (the AIX default) and
+ksh93, and are built to work through PuTTY and CyberArk PSM/PSMP brokered
+sessions (plain-text output, `sudo -n` only, paste-friendly).
 
-Only run it on systems you are authorised to assess.
+> **Authorised use only.** Run these only on systems you own or are explicitly
+> engaged to assess.
 
-## What it checks
+## The two tools
 
-| Section | Checks |
-|---|---|
-| 0 System | `oslevel -s`, uptime, installed filesets (saved to `details/`) |
-| 1 Patches, SSH | `lppchk -v`, TL/SP completeness, interim fixes, end-of-support release, `sshd_config` (root login, empty passwords, rhosts, host-based auth, MaxAuthTries, banner, idle timeout, weak ciphers/MACs) |
-| 2 inetd | telnet, ftp, r-commands, tftp, rexd, small services, CDE/RPC services |
-| 3 Daemons | sendmail, NIS, NFS, SNMP, portmap, DHCP, printing, i4ls, writesrv, NTP, inittab entries, listening ports (flags telnet/ftp/tftp/rsh/rpc/X11) |
-| 4 Kernel | `fullcore`, core limit, `no` tunables (source routing, redirects, broadcast, `tcp_tcpsecure` ...), `nfso` reserved ports |
-| 5 Logging | syslog auth capture, remote loghost, syslogd running, AIX audit (`auditbin`), log file permissions, `errpt` |
-| 6 Permissions | key file modes, world-writable dirs without sticky bit, world-writable files, SUID/SGID inventory (non-standard paths flagged), unowned files |
-| 7 Access | `hosts.equiv`, `ftpusers`, `cron.allow`/`at.allow`, root `rlogin`, `sugroups`, root cron/inittab/rc scripts that are writable by others, `sudo -n -l`, RBAC roles |
-| 8 Accounts | extra UID 0, empty passwords, `+` entries, duplicate UIDs, system accounts that can log in, password policy (`maxage`, `minlen`, `histsize`, `loginretries`, `umask` ...), PATH safety, home dir and dot-file permissions, `.rhosts`/`.netrc`, private SSH keys or shell history readable by your user |
-| 9 Banners | login herald, `/etc/motd`, `TMOUT` |
-| 10 CyberArk | local CyberArk agents (AIM credential provider, PSMP, OPM) and their file permissions, session source address, SSH `AllowUsers/AllowGroups/Match` (can people bypass CyberArk with a direct SSH login?), authentication registry (files/LDAP) |
+| Script | Mode | What it does | Detail |
+|--------|------|--------------|--------|
+| [`aix_audit.ksh`](AUDIT_README.md) | **read-only audit** | Checks the host against the CIS IBM AIX Benchmark and common local misconfigurations. Changes nothing; only reads files and runs listing commands. Items that need root are reported `SKIP` rather than guessed. | [AUDIT_README.md](AUDIT_README.md) |
+| [`aix_pentest.ksh`](PENTEST_README.md) | **active local assessment** | Finds local privilege-escalation vectors, lists them as a numbered menu, and on your command runs a **non-destructive proof** of each. Includes a built-in **CVE suggester** and a read-only **recon** phase. | [PENTEST_README.md](PENTEST_README.md) |
 
-Each line is **PASS**, **FAIL**, **WARN**, **INFO**, or **SKIP**. SKIP means a normal user
-cannot read that setting on a hardened AIX box (for example `/etc/security/user` is
-`640 root:security`). The tool reports it instead of guessing. To close those gaps, ask
-an admin to run the same script as root; it stays read-only.
+## How they relate
 
-IDs like `6.2` or `8.10` are the CIS AIX Benchmark item numbers.
+They answer two different questions and are meant to be run in order:
 
-## Running it
+1. **`aix_audit.ksh` — "what is misconfigured?"** Start here. It is completely
+   read-only and safe to run on any in-scope host, including production, and
+   maps findings to CIS Benchmark item numbers. Use it for the baseline and for
+   compliance-style reporting.
 
-```
-ksh aix_audit.ksh          # full run, report in $HOME/aix_audit_<host>_<date>/
-ksh aix_audit.ksh -q       # quick run: skips the filesystem-wide find scans
-ksh aix_audit.ksh -o /home/me/audit   # choose the output folder
-ksh aix_audit.ksh -c       # colour output (off by default)
-```
+2. **`aix_pentest.ksh` — "what is actually exploitable?"** Then run this. It
+   takes the misconfigurations further: it *proves* which ones a local user
+   could turn into root (writable root-run scripts, library/setuid hijack, sudo
+   and RBAC escalation, …), flags known CVEs for the installed fileset levels,
+   and enumerates the host's network/credential/lateral-movement surface. Its
+   proofs are deliberately non-destructive — they demonstrate a primitive
+   exists, they do not install payloads, persistence, or backdoors, and they do
+   not try to evade detection.
 
-Output folder:
+In short: the audit script tells you what's wrong; the pentest script tells you
+what an attacker could do with it.
 
-- `report.txt`: what you saw on screen
-- `findings.csv`: one row per check, opens in Excel
-- `details/`: raw listings (SUID files, world-writable files, listening ports, `no -a`, `lssrc -a`, sudo rules ...)
-- `<folder>.tar`: everything in one file to copy off the server
+## Quick start
 
-A full run takes a few minutes on a busy server; it runs the `find` scans under `nice`
-and skips NFS, CD-ROM and `/proc`. Use `-q` if your session has a short idle limit.
+```sh
+# Get the scripts onto the AIX host (pscp/WinSCP, or paste through PuTTY if
+# CyberArk PSM blocks file transfer — see the per-tool READMEs).
 
-## Getting it onto the server with PuTTY
-
-**If file transfer is allowed** (pscp/WinSCP, or PSMP with SCP permitted):
-
-```
-pscp aix_audit.ksh youruser@aixhost:/home/youruser/
+ksh aix_audit.ksh            # read-only CIS/misconfig audit
+ksh aix_pentest.ksh          # active privesc assessment (interactive menu)
+ksh aix_pentest.ksh -C       # just the AIX CVE suggester
+ksh aix_pentest.ksh -R       # just the read-only recon phase
 ```
 
-**If CyberArk PSM blocks file transfer** (common: PSM often disables clipboard file
-copy and SCP), paste the script through the terminal:
+Each writes a timestamped output folder under `$HOME` (`report.txt`,
+`findings.csv`, a `details/` directory, and a `.tar` of everything). Remove it
+when you are done — it maps the host's weak points.
 
-1. In PuTTY, run: `cat > ~/aix_audit.ksh <<'END_OF_SCRIPT'`
-2. Open `aix_audit.ksh` in Notepad, select all, copy, and right-click in PuTTY to paste.
-3. Type `END_OF_SCRIPT` on its own line and press Enter.
-4. Check it arrived whole: `wc -l ~/aix_audit.ksh` (should be about 500 lines) and
-   `ksh -n ~/aix_audit.ksh` (no output means the syntax is fine).
+See **[AUDIT_README.md](AUDIT_README.md)** and
+**[PENTEST_README.md](PENTEST_README.md)** for full options, the checks each
+performs, transfer instructions for PuTTY/CyberArk, and current limitations.
 
-If the PSM connection pastes slowly or drops characters, paste in chunks, or ask for
-the file to be placed on the server by the CyberArk/Unix team.
+## Shared constraints and status
 
-## Notes for CyberArk-brokered sessions
-
-- Sessions through PSM/PSMP are usually recorded. Output is plain text by default so the
-  recording stays readable; that is why colour is off unless you pass `-c`.
-- The script never runs `su`, never asks for a password, and calls `sudo` only with `-n`
-  (non-interactive), so it will not trip a password prompt or a failed-login alert.
-- The **session source address** check shows the PSM/PSMP host IP when the session is
-  brokered. If you can also reach the server directly from your desktop, check finding
-  10.5: SSH should be limited to the CyberArk hosts and admin groups.
-- Retrieving the report: if transfers are blocked, view it on screen with
-  `more ~/aix_audit_*/report.txt`, or open `findings.csv` with `cat` and copy it out
-  through PuTTY's "Copy All to Clipboard" (window menu).
-- Remove the output folder when done: `rm -rf ~/aix_audit_*`. It contains a list of the
-  server's weak points.
-
-## Limits
-
-- Written for ksh88 (AIX default) and ksh93; tested for syntax with ksh93 and run on
-  Linux as a smoke test. It has not been run on a real AIX host yet, so expect a few
-  checks to need tuning on the first run.
-- It finds misconfigurations; it does not exploit them or test passwords.
-- "Pass" on a check a normal user can see is not full CIS compliance: the SKIP items
-  need a root run.
+- ksh88/ksh93 compatible; syntax-checked with `ksh93` and smoke-tested on Linux.
+- Plain-text output by default so CyberArk PSM session recordings stay readable
+  (`-c` enables colour).
+- **Not yet run on a real AIX host** — expect a few checks to need tuning on the
+  first real run (noted in each tool's README).
