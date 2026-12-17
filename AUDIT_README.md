@@ -13,11 +13,11 @@ Only run it on systems you are authorised to assess.
 | Section | Checks |
 |---|---|
 | 0 System | `oslevel -s`, uptime, installed filesets (saved to `details/`) |
-| 1 Patches, SSH | `lppchk -v`, TL/SP completeness, interim fixes, end-of-support release, `sshd_config` (root login, empty passwords, rhosts, host-based auth, MaxAuthTries, banner, idle timeout, weak ciphers/MACs) |
+| 1 Patches, SSH | `lppchk -v`, TL/SP completeness, interim fixes, end-of-support release (5.x, 6.1, 7.1), `sshd_config` (root login, empty passwords, rhosts, host-based auth, MaxAuthTries, banner, idle timeout, weak ciphers/MACs) |
 | 2 inetd | telnet, ftp, r-commands, tftp, rexd, small services, CDE/RPC services |
 | 3 Daemons | sendmail, NIS, NFS, SNMP, portmap, DHCP, printing, i4ls, writesrv, NTP, inittab entries, listening ports (flags telnet/ftp/tftp/rsh/rpc/X11) |
 | 4 Kernel | `fullcore`, core limit, `no` tunables (source routing, redirects, broadcast, `tcp_tcpsecure` ...), `nfso` reserved ports |
-| 5 Logging | syslog auth capture, remote loghost, syslogd running, AIX audit (`auditbin`), log file permissions, `errpt` |
+| 5 Logging | syslog auth capture, remote loghost, syslogd running, AIX audit (`auditbin`/`auditstream`), log file permissions, `errpt` |
 | 6 Permissions | key file modes, world-writable dirs without sticky bit, world-writable files, SUID/SGID inventory (non-standard paths flagged), unowned files |
 | 7 Access | `hosts.equiv`, `ftpusers`, `cron.allow`/`at.allow`, root `rlogin`, `sugroups`, root cron/inittab/rc scripts that are writable by others, `sudo -n -l`, RBAC roles |
 | 8 Accounts | extra UID 0, empty passwords, `+` entries, duplicate UIDs, system accounts that can log in, password policy (`maxage`, `minlen`, `histsize`, `loginretries`, `umask` ...), PATH safety, home dir and dot-file permissions, `.rhosts`/`.netrc`, private SSH keys or shell history readable by your user |
