@@ -88,8 +88,7 @@ the file to be placed on the server by the CyberArk/Unix team.
 ## Limits
 
 - Written for ksh88 (AIX default) and ksh93; tested for syntax with ksh93 and run on
-  Linux as a smoke test. It has not been run on a real AIX host yet, so expect a few
-  checks to need tuning on the first run.
+  Linux as a smoke test.
 - It finds misconfigurations; it does not exploit them or test passwords.
 - "Pass" on a check a normal user can see is not full CIS compliance: the SKIP items
   need a root run.
