@@ -17,7 +17,8 @@
 #
 # Only run this on systems you are authorised to assess.
 
-VERSION="1.0"
+VERSION="1.1"
+USERPATH=$PATH   # the user's own PATH, checked in 8.6 before we prepend system dirs
 PATH=/usr/bin:/usr/sbin:/bin:/sbin:/etc:/usr/ucb:$PATH
 export PATH LANG=C LC_ALL=C
 umask 077
@@ -52,7 +53,10 @@ fi
 out()     { printf "%s\n" "$*" | tee -a "$REPORT"; }
 section() { SECTION="$1"; out ""; out "${B}=== $1 ===${N}"; }
 have()    { command -v "$1" >/dev/null 2>&1; }
-csvq()    { printf "%s" "$1" | tr '\n"' ' '"'"; }
+csvq()    { # stop Excel reading "-rw-r--r--" or "+entry" as a formula
+    typeset s; s=$(printf "%s" "$1" | tr '\n"' ' '"'")
+    case $s in [=+@-]*) s="'$s" ;; esac
+    printf "%s" "$s"; }
 
 # result ID STATUS SEVERITY TITLE [EVIDENCE]
 result() {
@@ -137,7 +141,8 @@ if have emgr; then
     ev=$(emgr -l 2>&1 | head -15)
     result 1.1c INFO Med "Interim fixes (emgr -l)" "$ev"
 fi
-have oslevel && oslevel -s 2>/dev/null | grep -q '^5\|^6' && \
+# AIX 5.x, 6.1 and 7.1 are past IBM standard support (7.1 ended April 2023)
+printf "%s" "$OSLEVEL" | grep -qE '^(5|6|71)' && \
     result 1.1d FAIL High "AIX release is out of IBM standard support" "$OSLEVEL"
 
 # OpenSSH
@@ -155,7 +160,7 @@ if readable $SSHD; then
     v=$(sshv Banner);                [ -n "$v" ] && [ "$v" != none ] && result 1.3h PASS Low "SSH banner set" "$v" || result 1.3h WARN Low "No SSH login banner"
     v=$(sshv ClientAliveInterval);   [ -n "$v" ] && [ "$v" -gt 0 ] 2>/dev/null && result 1.3i PASS Low "SSH idle timeout set" "ClientAliveInterval $v" || result 1.3i WARN Low "No SSH idle timeout (ClientAliveInterval)"
     v=$(awk 'tolower($1)=="ciphers"||tolower($1)=="macs"||tolower($1)=="kexalgorithms"{print}' $SSHD)
-    if printf "%s" "$v" | grep -qiE "cbc|arcfour|3des|md5|sha1[^-]|group1"; then result 1.3j WARN Med "Weak SSH ciphers/MACs/KEX configured" "$v"
+    if printf "%s" "$v" | grep -qiE "cbc|arcfour|3des|md5|sha1"; then result 1.3j WARN Med "Weak SSH ciphers/MACs/KEX configured" "$v"
     else result 1.3j INFO Med "SSH ciphers/MACs/KEX" "${v:-built-in defaults}"; fi
 else
     result 1.3 SKIP High "sshd_config not readable by this user"
@@ -249,9 +254,9 @@ if have lssrc; then
 fi
 ps -ef 2>/dev/null | grep '[s]yslogd' | grep -q -- '-r' && result 5.3 PASS Low "syslogd started with -r (no remote messages accepted)" || result 5.3 INFO Low "syslogd not started with -r; check it does not accept network messages"
 if readable /etc/security/audit/config; then
-    ps -ef 2>/dev/null | grep -q '[a]uditbin' && result 5.5 PASS High "AIX audit subsystem (auditbin) running" || result 5.5 FAIL High "AIX audit subsystem not running"
+    ps -ef 2>/dev/null | grep -qE '[a]udit(bin|stream)' && result 5.5 PASS High "AIX audit subsystem (auditbin/auditstream) running" || result 5.5 FAIL High "AIX audit subsystem not running"
 else
-    ps -ef 2>/dev/null | grep -q '[a]uditbin' && result 5.5 PASS High "AIX audit subsystem (auditbin) running" || result 5.5 WARN High "auditbin not seen running (audit config not readable as this user)"
+    ps -ef 2>/dev/null | grep -qE '[a]udit(bin|stream)' && result 5.5 PASS High "AIX audit subsystem (auditbin/auditstream) running" || result 5.5 WARN High "auditbin/auditstream not seen running (audit config not readable as this user)"
 fi
 for f in /var/adm/wtmp /var/adm/sulog /var/adm/cron/log /var/adm/ras/errlog /etc/security/failedlogin /etc/security/lastlog /var/adm/messages /var/log/syslog; do
     [ -e "$f" ] || continue
@@ -313,7 +318,9 @@ fi
 
 # --------------------------------------------------------------------------
 section "7 System access and authorisation (CIS 7.x)"
-[ -s /etc/hosts.equiv ] && result 7.1 FAIL High "/etc/hosts.equiv exists and is not empty" "$(grep -v '^#' /etc/hosts.equiv 2>/dev/null | head)" || result 7.1 PASS High "No active /etc/hosts.equiv"
+# AIX ships hosts.equiv with comments only: count active lines, not file size
+ev=$(grep -v '^[[:space:]]*#' /etc/hosts.equiv 2>/dev/null | grep -v '^[[:space:]]*$' | head)
+[ -n "$ev" ] && result 7.1 FAIL High "/etc/hosts.equiv has active entries" "$ev" || result 7.1 PASS High "No active /etc/hosts.equiv"
 if [ -e /etc/ftpusers ]; then
     readable /etc/ftpusers && { grep -qx root /etc/ftpusers && result 7.2 PASS Med "/etc/ftpusers blocks root" || result 7.2 FAIL Med "/etc/ftpusers does not list root"; } || result 7.2 SKIP Med "/etc/ftpusers not readable"
 else result 7.2 WARN Med "/etc/ftpusers missing"; fi
@@ -324,7 +331,11 @@ for a in cron at; do
     else result 7.7 FAIL Med "Neither $a.allow nor $a.deny exists"; fi
 done
 vroot=""
-if readable /etc/security/user; then vroot=$(stanza_val /etc/security/user root rlogin); fi
+if readable /etc/security/user; then # root stanza, else default stanza, else AIX built-in default true
+    vroot=$(stanza_val /etc/security/user root rlogin)
+    [ -z "$vroot" ] && vroot=$(stanza_val /etc/security/user default rlogin)
+    [ -z "$vroot" ] && vroot=true
+fi
 have lsuser && [ -z "$vroot" ] && vroot=$(lsuser -a rlogin root 2>/dev/null | sed -n 's/.*rlogin=//p')
 case $vroot in false) result 7.8 PASS High "root remote login disabled (rlogin=false)" ;;
                "")    result 7.8 SKIP High "Cannot read root rlogin attribute as this user" ;;
@@ -396,10 +407,11 @@ polcheck() { # id attr op value sev title
     if [ -z "$v" ]; then result "$1" SKIP "$5" "$6: $2 not readable as this user"; return; fi
     case $3 in
         ge) [ "$v" -ge "$4" ] 2>/dev/null && st=PASS || st=FAIL ;;
-        le) [ "$v" -le "$4" ] 2>/dev/null && [ "$v" -gt 0 ] 2>/dev/null && st=PASS || st=FAIL ;;
+        le) [ "$v" -le "$4" ] 2>/dev/null && [ "$v" -gt 0 ] 2>/dev/null && st=PASS || st=FAIL ;;  # 0 = never/unlimited
+        le0) [ "$v" -le "$4" ] 2>/dev/null && [ "$v" -ge 0 ] 2>/dev/null && st=PASS || st=FAIL ;; # 0 is strictest, -1 = never
         eq) [ "$v" = "$4" ] && st=PASS || st=FAIL ;;
     esac
-    result "$1" $st "$5" "$6: $2=$v (want $3 $4)"
+    result "$1" $st "$5" "$6: $2=$v (want ${3%0} $4)"
 }
 polcheck 8.2a maxage    le 13  High "Max password age (weeks)"
 polcheck 8.2b minage    ge 1   Low  "Min password age (weeks)"
@@ -408,7 +420,7 @@ polcheck 8.2d pwdwarntime ge 7 Low  "Password expiry warning (days)"
 polcheck 8.2e histsize  ge 5   Med  "Password history size"
 polcheck 8.2f minalpha  ge 2   Low  "Min alphabetic chars"
 polcheck 8.2g minother  ge 2   Low  "Min non-alphabetic chars"
-polcheck 8.2h maxexpired le 2  Low  "Weeks after expiry before lock"
+polcheck 8.2h maxexpired le0 2 Low  "Weeks after expiry before lock"
 polcheck SN.4 loginretries le 5 High "Failed logins before lock"
 polcheck 8.10 umask     eq 077 Med  "Default umask"
 v=$(umask); case $v in *77|*27) result 8.10b PASS Med "Current shell umask $v" ;; *) result 8.10b WARN Med "Current shell umask $v (recommended 027 or 077)" ;; esac
@@ -425,10 +437,12 @@ else result 9.1 SKIP Low "/etc/security/login.cfg not readable"; fi
 
 # 8.6 PATH of the current user (root's PATH cannot be read without root)
 bad=""; oldifs=$IFS; IFS=:
-for d in $PATH; do
+case $USERPATH in :*|*:|*::*) bad="\nempty entry in PATH (means current dir)" ;; esac
+for d in $USERPATH; do
     IFS=$oldifs
-    if [ -z "$d" ] || [ "$d" = "." ]; then bad="$bad\n'.' or empty entry in PATH"
-    elif [ -d "$d" ] && ls -ldL "$d" | awk '{exit !(substr($1,9,1)=="w" && substr($1,10,1)!="t")}'; then bad="$bad\nworld-writable PATH dir: $d"
+    if [ "$d" = "." ]; then bad="$bad\n'.' in PATH"
+    # sticky bit does not help: anyone can still drop a new binary in the dir
+    elif [ -d "$d" ] && ls -ldL "$d" | awk '{exit !(substr($1,9,1)=="w")}'; then bad="$bad\nworld-writable PATH dir: $d"
     fi
     IFS=:
 done; IFS=$oldifs
