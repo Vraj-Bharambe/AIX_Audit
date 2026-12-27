@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="style.css">
+<title>AIX_Audit — security assessment for IBM AIX</title>
+<meta name="description" content="Two ksh scripts that assess the security of an IBM AIX server from an ordinary user account: a read-only CIS audit and a non-destructive privilege-escalation check.">
+</head><body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap"><a class="brand" href="../index.html">vrajbharambe.in</a><nav><a href="#scripts">Scripts</a><a href="#run">Run it</a><a href="https://github.com/Vraj-Bharambe/AIX_Audit">GitHub</a></nav></div></header>
+<main id="main">
+<section class="hero"><div class="wrap" data-enter>
+<p class="ey"><b>//</b> AIX_Audit · ksh · MIT</p>
+<h1 style="max-width:16ch">IBM AIX security assessment</h1>
+<p class="lead" style="max-width:52ch;font-size:clamp(17px,1.9vw,21px);margin-block:22px 30px">Two scripts that show what's misconfigured on an IBM AIX server, and what an attacker could do with it — run from an ordinary user account, no root needed.</p>
+<div class="btns"><a class="btn solid" href="https://github.com/Vraj-Bharambe/AIX_Audit">Get the scripts <span class="ar">↗</span></a></div>
+<div class="vis pre" style="margin-top:clamp(36px,5vw,56px)"><pre tabindex="0"> #   SEV   ATTEMPTABLE  TITLE
+ 1   HIGH  no           sudo rules that grant root without a password
+ 2   HIGH  yes          root cron/at job or its script is writable by you
+ ...
+<i>Enter numbers to attempt (e.g. '1 9'), 'all', 'cve', 'list', or 'quit'.</i></pre></div>
+</div></section>
+
+<section id="scripts"><div class="wrap">
+<div class="shead"><span class="n">01</span><h2>Audit first, then test what it finds</h2></div>
+<div class="rows">
+<div class="r"><div style="max-width:62ch"><h3 style="color:var(--accent2)">aix_audit.ksh — what is misconfigured?</h3><div class="d">A read-only check against the CIS IBM AIX Benchmark: patches, SSH, network services, kernel settings, logging, file permissions, accounts and CyberArk agents. When a check needs root, it says so instead of guessing. <a href="https://github.com/Vraj-Bharambe/AIX_Audit/blob/main/AUDIT_README.md" style="color:var(--accent);text-decoration:underline;text-underline-offset:3px">Audit guide ↗</a></div></div></div>
+<div class="r"><div style="max-width:62ch"><h3 style="color:var(--accent2)">aix_pentest.ksh — what is exploitable?</h3><div class="d">Lists ways a local user could become root — writable cron jobs, library hijacking, sudo and RBAC rules, missing CVE fixes — then runs a proof that installs nothing and changes no system files. <a href="https://github.com/Vraj-Bharambe/AIX_Audit/blob/main/PENTEST_README.md" style="color:var(--accent);text-decoration:underline;text-underline-offset:3px">Assessment guide ↗</a></div></div></div>
+</div></div></section>
+
+<section id="run"><div class="wrap">
+<div class="shead"><span class="n">02</span><h2>Run it</h2></div>
+<p style="margin-bottom:22px">Copy the scripts to the server, or paste them through PuTTY if file transfer is blocked. Each run saves a text report, a CSV of findings and the raw details in one folder — delete it when you're done, because it maps the host's weak points.</p>
+<pre tabindex="0">ksh aix_audit.ksh        <i># full read-only audit</i>
+ksh aix_audit.ksh -q     <i># skip the slow file scans</i>
+ksh aix_pentest.ksh -R   <i># recon only</i>
+ksh aix_pentest.ksh -C   <i># suggest known CVEs</i>
+ksh aix_pentest.ksh      <i># interactive menu</i></pre>
+</div></section>
+
+<section id="built"><div class="wrap">
+<div class="shead"><span class="n">03</span><h2>Built for locked-down access</h2></div>
+<div class="rows">
+<div class="r"><div style="max-width:62ch"><h3>Works through CyberArk and PuTTY</h3><div class="d">Output is plain text, so recorded sessions stay readable.</div></div></div>
+<div class="r"><div style="max-width:62ch"><h3>Never asks for a password</h3><div class="d">Calls sudo only in non-interactive mode, so it won't trigger a password prompt.</div></div></div>
+<div class="r"><div style="max-width:62ch"><h3>Runs on ksh88 and ksh93</h3><div class="d">Syntax-checked with ksh93 and smoke-tested on Linux. MIT licensed.</div></div></div>
+</div></div></section>
+</main>
+<footer><div class="wrap">
+<div class="names"><a href="../index.html">Vraj Bharambe</a><a href="../jsinv/index.html">jsinv</a><a href="../aix-audit/index.html">AIX_Audit</a><a href="https://github.com/Vraj-Bharambe/Pentest-LLM">Pentest-LLM</a><a href="https://github.com/Vraj-Bharambe">GitHub</a></div>
+<p>Authorized testing only — use these tools on systems you own or are permitted to test.</p>
+</div></footer>
+
+</body></html>
