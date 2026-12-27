@@ -62,3 +62,7 @@ performs, transfer instructions for PuTTY/CyberArk, and current limitations.
 - ksh88/ksh93 compatible; syntax-checked with `ksh93` and smoke-tested on Linux.
 - Plain-text output by default so CyberArk PSM session recordings stay readable
   (`-c` enables colour).
+
+## License
+
+[MIT](LICENSE) © Vraj Bharambe
